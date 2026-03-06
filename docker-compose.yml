@@ -1,0 +1,78 @@
+version: "3.9"
+
+services:
+  database:
+    image: mariadb:11.4
+    container_name: ptero_db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - /srv/pterodactyl/database:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: STRONG_ROOT_PASSWORD
+      MYSQL_DATABASE: panel
+      MYSQL_USER: pterodactyl
+      MYSQL_PASSWORD: STRONG_DB_PASSWORD
+      TZ: Asia/Jakarta
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ptero_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - /srv/pterodactyl/redis:/data
+
+  panel:
+    image: ghcr.io/pterodactyl/panel:latest
+    container_name: ptero_panel
+    restart: unless-stopped
+
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+    ports:
+      - "80:80"
+
+    volumes:
+      - /srv/pterodactyl/var:/app/var
+      - /srv/pterodactyl/logs:/app/storage/logs
+      - /srv/pterodactyl/nginx:/etc/nginx/conf.d
+      - /srv/pterodactyl/certs:/etc/letsencrypt
+      - /srv/pterodactyl/storage:/app/storage/app
+
+    environment:
+      APP_URL: http://localhost
+      APP_TIMEZONE: Asia/Jakarta
+      APP_SERVICE_AUTHOR: admin@example.com
+      APP_ENV: production
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stack
+
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_DATABASE: panel
+      DB_USERNAME: pterodactyl
+      DB_PASSWORD: STRONG_DB_PASSWORD
+
+      CACHE_DRIVER: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    networks:
+      - pterodactyl_network
+
+networks:
+  pterodactyl_network:
+    driver: bridge
